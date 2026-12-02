@@ -25,5 +25,5 @@ jobs:
       - name: Revisar tipos
         run: npm run typecheck
 
-      - name: Ejecutar tests
-        run: npm test
+      - name: Ejecutar tests y verificar cobertura mínima (90 %)
+        run: npm run test:coverage
