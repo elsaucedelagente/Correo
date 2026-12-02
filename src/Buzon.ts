@@ -7,6 +7,12 @@ import {noLeido} from "./predicadosCorreo";
 import {Predicado} from "./Predicados";
 import {listarAsuntos, filtrarCorreos, resumirCorreos, ResumenCorreos} from "./Estadisticas";
 
+// Cambios que se pueden aplicar a un borrador. Lo que no se indica queda igual.
+export interface CambiosBorrador {
+    asunto?: string;
+    contenido?: string;
+    destinatarios?: IContacto[];
+}
 export type NombreBandeja = "Entrada" | "Enviados" | "Borradores" | "Eliminados";
 
 // El buzón es el único que mueve correos entre bandejas.
@@ -98,6 +104,35 @@ export class Buzon {
         return _borrador;
     }
 
+        // Borradores guardados, para recuperarlos y seguir editándolos (RF-07).
+    borradores(): readonly ICorreo[] {
+        return this.listar("Borradores");
+    }
+
+    // Edita un borrador del buzón (RF-07). Solo aplica lo que viene en "cambios";
+    // en "destinatarios" va la lista completa que debe quedar.
+    editarBorrador(borrador: ICorreo, cambios: CambiosBorrador): void {
+        if (this.ubicacion(borrador) !== "Borradores") {
+            throw new Error(`El correo ${borrador.getId()} no está en Borradores`);
+        }
+        if (cambios.asunto !== undefined) {
+            borrador.setAsunto(cambios.asunto);
+        }
+        if (cambios.contenido !== undefined) {
+            borrador.setContenido(cambios.contenido);
+        }
+        if (cambios.destinatarios !== undefined) {
+            const _nuevos = cambios.destinatarios;
+            for (const _actual of borrador.getDestinatarios()) {
+                if (!_nuevos.some((_d) => _d.equals(_actual))) {
+                    borrador.quitarDestinatario(_actual);
+                }
+            }
+            for (const _d of _nuevos) {
+                borrador.agregarDestinatario(_d);
+            }
+        }
+    }
     // Envío simulado (RF-02). Se puede enviar un correo nuevo o un borrador.
     // marcarComoEnviado valida remitente, asunto y destinatarios, y falla si
     // ya se envió; como se llama antes de mover nada, si falla el buzón queda igual.
