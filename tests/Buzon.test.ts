@@ -579,3 +579,73 @@ describe("RF-09: correos favoritos", () => {
         expect(_buzon.favoritos()).toEqual([_correo]);
     });
 });
+
+describe("RF-07: edición de borradores desde el buzón", () => {
+    const _maria = new Contacto("Maria", "maria@gmail.com");
+    const _carlos = new Contacto("Carlos", "carlos@gmail.com");
+    const _ana = new Contacto("Ana", "ana@gmail.com");
+
+    it("los borradores guardados se pueden recuperar", () => {
+        const _buzon = new Buzon();
+        const _uno = _buzon.redactar(_maria, "Uno", "", []);
+        const _dos = _buzon.redactar(_maria, "Dos", "", []);
+
+        expect(_buzon.borradores()).toEqual([_uno, _dos]);
+    });
+
+    it("editarBorrador conserva los cambios en el borrador guardado", () => {
+        const _buzon = new Buzon();
+        const _borrador = _buzon.redactar(_maria, "", "", []);
+
+        _buzon.editarBorrador(_borrador, { asunto: "Reunión", contenido: "Mañana a las 10", destinatarios: [_carlos] });
+
+        const _guardado = _buzon.borradores()[0];
+        expect(_guardado.getAsunto()).toBe("Reunión");
+        expect(_guardado.getContenido()).toBe("Mañana a las 10");
+        expect(_guardado.getDestinatarios()).toEqual([_carlos]);
+        expect(_buzon.cantidad("Borradores")).toBe(1);
+    });
+
+    it("solo cambia lo que se indica", () => {
+        const _buzon = new Buzon();
+        const _borrador = _buzon.redactar(_maria, "Asunto", "Contenido", [_carlos]);
+
+        _buzon.editarBorrador(_borrador, { asunto: "Nuevo asunto" });
+
+        expect(_borrador.getAsunto()).toBe("Nuevo asunto");
+        expect(_borrador.getContenido()).toBe("Contenido");
+        expect(_borrador.getDestinatarios()).toEqual([_carlos]);
+    });
+
+    it("la lista de destinatarios indicada reemplaza a la anterior", () => {
+        const _buzon = new Buzon();
+        const _borrador = _buzon.redactar(_maria, "Asunto", "", [_carlos, _ana]);
+
+        _buzon.editarBorrador(_borrador, { destinatarios: [_ana] });
+
+        expect(_borrador.getDestinatarios()).toEqual([_ana]);
+    });
+
+    it("un borrador editado hasta quedar completo se puede enviar", () => {
+        const _buzon = new Buzon();
+        const _borrador = _buzon.redactar(_maria, "", "", []);
+        expect(() => _buzon.enviar(_borrador)).toThrow("No se puede enviar");
+
+        _buzon.editarBorrador(_borrador, { asunto: "Hola", destinatarios: [_carlos] });
+        _buzon.enviar(_borrador);
+
+        expect(_buzon.ubicacion(_borrador)).toBe("Enviados");
+        expect(_buzon.cantidad("Borradores")).toBe(0);
+    });
+
+    it("no se puede editar un correo que no está en Borradores", () => {
+        const _buzon = new Buzon();
+        const _recibido = new Correo(1, "Hola", "Texto", _carlos, [_maria]);
+        const _afuera = new Correo(2, "Hola", "Texto", _maria, [_carlos]);
+        _buzon.recibir(_recibido);
+
+        expect(() => _buzon.editarBorrador(_recibido, { asunto: "Otro" })).toThrow("no está en Borradores");
+        expect(() => _buzon.editarBorrador(_afuera, { asunto: "Otro" })).toThrow("no está en Borradores");
+        expect(_recibido.getAsunto()).toBe("Hola");
+    });
+});

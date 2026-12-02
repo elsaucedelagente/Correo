@@ -2,6 +2,11 @@ import { describe, it, expect } from "vitest";
 import { GestorMail } from "../src/GestorMail";
 import { Contacto } from "../src/Contacto";
 import { Correo } from "../src/Correo";
+import type { ICorreo } from "../src/ICorreo";
+import { Filtro } from "../src/Filtro";
+import { and, or, not } from "../src/Predicados";
+import { asuntoContiene, leido, remitenteDeDominio } from "../src/predicadosCorreo";
+import { correosAcademicosImportantes, pendientesDeRevision, correosParaSeguimiento } from "../src/filtrosPredefinidos";
 
 describe("GestorMail: usuarios y buzones", () => {
     const _ivan = new Contacto("Ivan", "ivan@gmail.com");
@@ -138,6 +143,17 @@ describe("GestorMail: envío entre usuarios", () => {
         expect(_gestor.estaRegistrado(_externo)).toBe(false);
     });
 
+    it("si el remitente se incluye como destinatario, no recibe su propio correo", () => {
+        const { _gestor, _buzonIvan, _buzonMariano } = _crearGestor();
+        const _correo = Correo.crear("Recordatorio", "Texto", _ivan, [_ivan, _mariano]);
+
+        _gestor.enviar(_correo);
+
+        expect(_buzonIvan.cantidad("Entrada")).toBe(0);
+        expect(_buzonIvan.listar("Enviados")).toEqual([_correo]);
+        expect(_buzonMariano.cantidad("Entrada")).toBe(1);
+    });
+
     it("un correo inválido no se entrega a nadie", () => {
         const { _gestor, _buzonIvan, _buzonMariano } = _crearGestor();
         const _sinAsunto = Correo.crear("  ", "Texto", _ivan, [_mariano]);
@@ -180,29 +196,186 @@ describe("GestorMail: envío entre usuarios", () => {
 
         expect(() => _recibido.setAsunto("Cambiado")).toThrow("no se puede modificar");
     });
-    it("envía 100 correos y encuentra los múltiplos de 5", () => {
-    const { _gestor, _buzonIvan, _buzonMariano } = _crearGestor();
+});
 
-    for (let i = 1; i <= 100; i++) {
-        const _correo = Correo.crear(
-            `Correo ${i}`,
-            i % 5 === 0 ? "Multiplo de cinco" : "Correo normal",
-            _ivan,
-            [_mariano]
-        );
+describe("GestorMail: borradores del usuario (RF-07)", () => {
+    const _ivan = new Contacto("Ivan", "ivan@gmail.com");
+    const _mariano = new Contacto("Mariano", "mariano@gmail.com");
 
-        _gestor.enviar(_correo);
+    it("redacta, recupera, edita y envía un borrador desde el gestor", () => {
+        const _gestor = new GestorMail();
+        const _buzonIvan = _gestor.registrar(_ivan);
+        const _buzonMariano = _gestor.registrar(_mariano);
+
+        const _borrador = _gestor.redactar(_ivan, "", "", []);
+        expect(_gestor.borradoresDe(_ivan)).toEqual([_borrador]);
+
+        _gestor.editarBorrador(_ivan, _borrador, { asunto: "Hola", contenido: "Texto", destinatarios: [_mariano] });
+        expect(_gestor.borradoresDe(_ivan)[0].getAsunto()).toBe("Hola");
+
+        _gestor.enviar(_borrador);
+
+        expect(_buzonIvan.cantidad("Borradores")).toBe(0);
+        expect(_buzonIvan.listar("Enviados")).toEqual([_borrador]);
+        expect(_buzonMariano.listar("Entrada")[0].getAsunto()).toBe("Hola");
+    });
+
+    it("los borradores de un usuario no aparecen en el buzón de otro", () => {
+        const _gestor = new GestorMail();
+        _gestor.registrar(_ivan);
+        _gestor.registrar(_mariano);
+
+        _gestor.redactar(_ivan, "Privado", "", []);
+
+        expect(_gestor.borradoresDe(_ivan).length).toBe(1);
+        expect(_gestor.borradoresDe(_mariano).length).toBe(0);
+    });
+
+    it("un usuario no registrado no puede redactar", () => {
+        const _gestor = new GestorMail();
+
+        expect(() => _gestor.redactar(_ivan, "Hola", "", [])).toThrow("no está registrado");
+    });
+});
+
+describe("GestorMail: 100 correos, búsquedas y filtros compuestos", () => {
+    const _profe = new Contacto("Profe UCP", "profe@ucp.edu.ar");
+    const _ivan = new Contacto("Ivan", "ivan@gmail.com");
+    const _mariano = new Contacto("Mariano", "mariano@gmail.com");
+
+    // Se envían 100 correos a Mariano con el mismo mecanismo (gestor.enviar):
+    //  - remitente: el profe (UCP) si i es múltiplo de 4, si no Ivan (gmail)
+    //  - asunto: "Examen i" (múltiplos de 10), "Proyecto i" (múltiplos de 5),
+    //            "Reunión i" (múltiplos de 7), si no "Aviso i"
+    //  - contenido: "Entrega final" si i es múltiplo de 3, si no "Texto"
+    // Después Mariano marca como leídos los primeros 50.
+    function _preparar() {
+        const _gestor = new GestorMail();
+        const _buzonProfe = _gestor.registrar(_profe);
+        const _buzonIvan = _gestor.registrar(_ivan);
+        const _buzonMariano = _gestor.registrar(_mariano);
+
+        for (let i = 1; i <= 100; i++) {
+            const _asunto = i % 10 === 0 ? `Examen ${i}`
+                : i % 5 === 0 ? `Proyecto ${i}`
+                : i % 7 === 0 ? `Reunión ${i}`
+                : `Aviso ${i}`;
+            const _contenido = i % 3 === 0 ? "Entrega final" : "Texto";
+            const _remitente = i % 4 === 0 ? _profe : _ivan;
+            _gestor.enviar(Correo.crear(_asunto, _contenido, _remitente, [_mariano]));
+        }
+
+        _buzonMariano.listar("Entrada").slice(0, 50).forEach((_c) => _c.marcarComoLeido());
+        return { _gestor, _buzonProfe, _buzonIvan, _buzonMariano };
     }
 
-    expect(_buzonIvan.cantidad("Enviados")).toBe(100);
-    expect(_buzonMariano.cantidad("Entrada")).toBe(100);
+    const _numeros = (correos: readonly ICorreo[]) =>
+        correos.map((_c) => Number(_c.getAsunto().split(" ")[1]));
 
-    const _resultado = _buzonMariano.buscar("Multiplo de cinco");
+    it("los 100 correos llegan a la Entrada de Mariano y a Enviados de cada remitente", () => {
+        const { _buzonProfe, _buzonIvan, _buzonMariano } = _preparar();
 
-    expect(_resultado).toHaveLength(20);
+        expect(_buzonMariano.cantidad("Entrada")).toBe(100);
+        expect(_buzonProfe.cantidad("Enviados")).toBe(25);
+        expect(_buzonIvan.cantidad("Enviados")).toBe(75);
+        expect(_buzonProfe.cantidad("Entrada")).toBe(0);
+        expect(_buzonIvan.cantidad("Entrada")).toBe(0);
+    });
 
-    expect(_resultado.map((_c) => _c.getAsunto())).toEqual(
-        Array.from({ length: 20 }, (_, i) => `Correo ${(i + 1) * 5}`)
-    );
-});
+    it("busca por asunto sin distinguir mayúsculas y con coincidencias parciales", () => {
+        const { _buzonMariano } = _preparar();
+
+        expect(_numeros(_buzonMariano.buscar("Examen"))).toEqual([10, 20, 30, 40, 50, 60, 70, 80, 90, 100]);
+        expect(_buzonMariano.buscar("EXAMEN")).toHaveLength(10);
+        expect(_buzonMariano.buscar("xam")).toHaveLength(10);
+        expect(_numeros(_buzonMariano.buscar("proyecto"))).toEqual([5, 15, 25, 35, 45, 55, 65, 75, 85, 95]);
+        expect(_buzonMariano.buscar("Reunión")).toHaveLength(12);
+        expect(_buzonMariano.buscar("no existe en ningún correo")).toEqual([]);
+    });
+
+    it("busca por remitente y por contenido", () => {
+        const { _buzonMariano } = _preparar();
+
+        expect(_buzonMariano.buscar("profe@ucp.edu.ar")).toHaveLength(25);
+        expect(_buzonMariano.buscar("Ivan")).toHaveLength(75);
+        expect(_buzonMariano.buscar("Entrega final")).toHaveLength(33);
+    });
+
+    it("un filtro compuesto con AND: correos académicos importantes (UCP y Examen)", () => {
+        const { _buzonMariano } = _preparar();
+
+        const _resultado = correosAcademicosImportantes().aplicar(_buzonMariano.listar("Entrada"));
+
+        expect(_numeros(_resultado)).toEqual([20, 40, 60, 80, 100]);
+    });
+
+    it("un filtro compuesto con AND y contenido: pendientes de revisión (no leídos con Entrega)", () => {
+        const { _buzonMariano } = _preparar();
+
+        const _resultado = pendientesDeRevision().aplicar(_buzonMariano.listar("Entrada"));
+
+        expect(_resultado).toHaveLength(17);
+        expect(_resultado.every((_c) => !_c.getLeido() && _c.getContenido().includes("Entrega"))).toBe(true);
+        expect(Math.min(..._numeros(_resultado))).toBe(51);
+    });
+
+    it("un filtro compuesto con OR y NOT: correos para seguimiento (Proyecto o Reunión, sin leer)", () => {
+        const { _buzonMariano } = _preparar();
+
+        const _resultado = correosParaSeguimiento().aplicar(_buzonMariano.listar("Entrada"));
+
+        expect(_numeros(_resultado)).toEqual([55, 56, 63, 65, 75, 77, 84, 85, 91, 95, 98]);
+    });
+
+    it("un filtro armado en el momento combinando predicados con and, or y not", () => {
+        const { _buzonMariano } = _preparar();
+        const _examenOProyecto = or(asuntoContiene("Examen"), asuntoContiene("Proyecto"));
+        const _filtro = new Filtro("Sin leer de la UCP o importantes", or(and(_examenOProyecto, not(leido)), remitenteDeDominio("ucp.edu.ar")));
+
+        const _resultado = _buzonMariano.filtrar("Entrada", _filtro.getPredicado());
+
+        // 25 de la UCP (múltiplos de 4) + Examen/Proyecto sin leer que no son de la UCP.
+        // Examen/Proyecto sin leer: 55,60,65,70,75,80,85,90,95,100 -> sin los múltiplos de 4 (60,80,100): 55,65,70,75,85,90,95
+        expect(_resultado).toHaveLength(25 + 7);
+    });
+
+    it("el mismo filtro se puede aplicar sobre distintas bandejas", () => {
+        const { _buzonProfe, _buzonMariano } = _preparar();
+        const _filtro = correosAcademicosImportantes();
+
+        expect(_filtro.aplicar(_buzonMariano.listar("Entrada"))).toHaveLength(5);
+        expect(_filtro.aplicar(_buzonProfe.listar("Enviados"))).toHaveLength(5);
+        expect(_filtro.aplicar(_buzonProfe.listar("Entrada"))).toHaveLength(0);
+    });
+
+    it("el resultado de los filtros se actualiza al cambiar el estado, sin volver a guardar nada", () => {
+        const { _buzonMariano } = _preparar();
+        const _filtro = pendientesDeRevision();
+        expect(_filtro.aplicar(_buzonMariano.listar("Entrada"))).toHaveLength(17);
+
+        _buzonMariano.listar("Entrada").forEach((_c) => _c.marcarComoLeido());
+
+        expect(_filtro.aplicar(_buzonMariano.listar("Entrada"))).toHaveLength(0);
+        expect(_buzonMariano.noLeidos("Entrada")).toEqual([]);
+    });
+
+    it("las estadísticas del buzón de Mariano reflejan los 100 correos", () => {
+        const { _buzonMariano } = _preparar();
+
+        expect(_buzonMariano.resumen("Entrada")).toEqual({ total: 100, leidos: 50, noLeidos: 50 });
+        expect(_buzonMariano.asuntos("Entrada")).toHaveLength(100);
+        expect(_buzonMariano.asuntos("Entrada")[0]).toBe("Aviso 1");
+    });
+
+    it("eliminar uno de los 100 solo afecta al buzón de quien lo elimina", () => {
+        const { _buzonProfe, _buzonMariano } = _preparar();
+        const _propio = _buzonMariano.listar("Entrada").find((_c) => _c.getAsunto() === "Examen 20")!;
+
+        _buzonMariano.eliminar(_propio);
+
+        expect(_buzonMariano.cantidad("Entrada")).toBe(99);
+        expect(_buzonMariano.listar("Eliminados")).toEqual([_propio]);
+        expect(_buzonMariano.buscar("Examen 20")).toEqual([]);
+        expect(_buzonProfe.cantidad("Enviados")).toBe(25);
+    });
 });
