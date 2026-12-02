@@ -1,7 +1,7 @@
 import {ICorreo} from "./ICorreo";
 import {IContacto} from "./IContacto";
 import {Correo} from "./Correo";
-import {Buzon} from "./Buzon";
+import {Buzon, CambiosBorrador} from "./Buzon";
 
 // El gestor de mail es el sistema completo: tiene un Buzon por cada usuario
 // registrado y es el único que reparte un correo enviado entre los buzones.
@@ -35,7 +35,19 @@ export class GestorMail {
         }
         return _buzon;
     }
+    // Borradores del usuario (RF-07): se redactan, se recuperan y se editan
+    // desde el gestor, y se envían con enviar(). Todo en el buzón del usuario.
+    redactar(usuario: IContacto, asunto: string, contenido: string, destinatarios: IContacto[]): Correo {
+        return this.buzonDe(usuario).redactar(usuario, asunto, contenido, destinatarios);
+    }
 
+    borradoresDe(usuario: IContacto): readonly ICorreo[] {
+        return this.buzonDe(usuario).borradores();
+    }
+
+    editarBorrador(usuario: IContacto, borrador: ICorreo, cambios: CambiosBorrador): void {
+        this.buzonDe(usuario).editarBorrador(borrador, cambios);
+    }
     // Envío simulado entre usuarios:
     //  - el original queda en Enviados del remitente (o sale de Borradores);
     //  - cada destinatario registrado recibe SU copia en Entrada;
