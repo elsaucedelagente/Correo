@@ -1,6 +1,8 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { Agenda } from '../src/Agenda';
 import { Contacto } from '../src/Contacto';
+import { Correo } from '../src/Correo';
+import { Buzon } from '../src/Buzon';
 
 describe('Agenda', () => {
   let agenda: Agenda;
@@ -98,5 +100,61 @@ describe('Agenda', () => {
     expect(() => {
       agenda.eliminar('noexiste@gmail.com');
     }).toThrowError(/No existe un contacto con el email/i);
+  });
+});
+
+describe('Agenda: modificaciones y relación con los correos (RF-03)', () => {
+  it('no permite modificar el email de un contacto por uno que ya existe', () => {
+    const agenda = new Agenda();
+    const juan = new Contacto('Juan Pérez', 'juan.perez@gmail.com');
+    const ana = new Contacto('Ana Gómez', 'ana.gomez@gmail.com');
+    agenda.agregar(juan);
+    agenda.agregar(ana);
+
+    expect(() => agenda.modificar('juan.perez@gmail.com', { email: 'ANA.gomez@gmail.com' }))
+      .toThrowError(/Ya existe un contacto con el email/i);
+
+    // La agenda queda exactamente como estaba.
+    expect(agenda.listar()).toEqual([juan, ana]);
+  });
+
+  it('permite cambiar el email a uno libre y el contacto viejo deja de existir', () => {
+    const agenda = new Agenda();
+    agenda.agregar(new Contacto('Juan Pérez', 'juan.perez@gmail.com'));
+
+    const nuevo = agenda.modificar('juan.perez@gmail.com', { email: 'juan@ucp.edu.ar' });
+
+    expect(nuevo.getEmail()).toBe('juan@ucp.edu.ar');
+    expect(agenda.existe('juan.perez@gmail.com')).toBe(false);
+    expect(agenda.cantidad()).toBe(1);
+  });
+
+  it('modificar con un dato inválido falla y no cambia la agenda', () => {
+    const agenda = new Agenda();
+    const juan = new Contacto('Juan Pérez', 'juan.perez@gmail.com');
+    agenda.agregar(juan);
+
+    expect(() => agenda.modificar('juan.perez@gmail.com', { email: 'no-es-un-email' }))
+      .toThrowError(/Formato de email inválido/i);
+
+    expect(agenda.consultar('juan.perez@gmail.com')).toBe(juan);
+  });
+
+  it('eliminar un contacto de la agenda no elimina los correos históricos que lo referencian', () => {
+    const agenda = new Agenda();
+    const juan = new Contacto('Juan Pérez', 'juan.perez@gmail.com');
+    const ana = new Contacto('Ana Gómez', 'ana.gomez@gmail.com');
+    agenda.agregar(juan);
+    agenda.agregar(ana);
+    const buzon = new Buzon();
+    const correo = new Correo(1, 'Hola', 'Texto', ana, [juan]);
+    buzon.recibir(correo);
+
+    agenda.eliminar('juan.perez@gmail.com');
+
+    expect(agenda.existe('juan.perez@gmail.com')).toBe(false);
+    expect(buzon.listar('Entrada')).toEqual([correo]);
+    expect(correo.getDestinatarios()).toEqual([juan]);
+    expect(correo.getDestinatarios()[0].getNombreCompleto()).toBe('Juan Pérez');
   });
 });
