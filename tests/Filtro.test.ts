@@ -162,3 +162,18 @@ describe("Filtro (RF-05)", () => {
         });
     });
 });
+
+describe("Filtro: validación del nombre (RF-05)", () => {
+    it("rechaza un nombre vacío o solo con espacios", () => {
+        expect(() => new Filtro("", () => true)).toThrow("El filtro necesita un nombre");
+        expect(() => new Filtro("   ", () => true)).toThrow("El filtro necesita un nombre");
+    });
+
+    it("rechaza un nombre ausente", () => {
+        expect(() => new Filtro(undefined as unknown as string, () => true)).toThrow("El filtro necesita un nombre");
+    });
+
+    it("guarda el nombre sin espacios sobrantes", () => {
+        expect(new Filtro("  Mi filtro  ", () => true).getNombre()).toBe("Mi filtro");
+    });
+});
