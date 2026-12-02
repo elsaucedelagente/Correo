@@ -61,13 +61,11 @@ export class Contacto implements IContacto {
     return this._email;
   }
 
-  get dominio(): string {
-    return this._email.split('@')[1];
-  }
-  // Compara dos contactosos contactos son "el mismo" si tienen el mismo email,
-  // aunque el nombre sea distinto. Con esto la Agenda puede detectar duplicados.
-  equals(otro: Contacto): boolean {
-    return this._email === otro._email;
+  // Dos contactos son "el mismo" si tienen el mismo email, aunque el nombre
+  // sea distinto. Con esto la Agenda puede detectar duplicados. Compara por
+  // getEmail() y no por el atributo privado, así funciona con cualquier IContacto.
+  equals(otro: IContacto): boolean {
+    return this._email === otro.getEmail();
   }
  
   // creamos un contacto NUEVO con el nombre nuevo y el mismo email.
@@ -80,18 +78,5 @@ export class Contacto implements IContacto {
   // el email nuevo también se valida y se normaliza.
   conEmail(nuevoEmail: string): Contacto {
     return new Contacto(this._nombreCompleto, nuevoEmail);
-  }
- 
-  // Dice si el texto buscado aparece en el nombre o en el email.
-  // Se usa en la búsqueda de correos (RF-04), para revisar remitente y destinatarios.
-  coincideCon(texto: string): boolean {
-    // Pasamos lo buscado a minúsculas para no distinguir mayúsculas de minúsculas.
-    const t = texto.toLowerCase();
-    // includes(t) es true si el texto aparece en cualquier parte.
-    // El email ya está guardado en minúsculas, por eso no hace falta convertirlo de nuevo.
-    return (
-      this._nombreCompleto.toLowerCase().includes(t) ||
-      this._email.includes(t)
-    );
   }
 }
